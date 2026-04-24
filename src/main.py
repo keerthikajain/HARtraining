@@ -1,64 +1,71 @@
-"""
-main.py – HAR Router FastAPI backend
-Exposes a /predict endpoint that accepts 561 sensor feature values
-and returns the predicted activity, cluster ID, and class probabilities.
-"""
+"""main.py - HAR Router FastAPI application entry point."""
 
-from fastapi import FastAPI, HTTPException
-from pydantic import BaseModel, Field
-from typing import List
+from contextlib import asynccontextmanager
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from schemas import APIResponse
+from upload import router as upload_router
+from train import router as train_router
+from predict import router as predict_router
+from logs import router as logs_router
+from analytics import router as analytics_router
+from feedback import router as feedback_router
+from collect import router as collect_router
+from registry import router as registry_router
+from auth import router as auth_router
+from services.predict_service import registry
+from services.db_service import init_db
 
-from src.predict import predict_activity
 
-# ── App setup ─────────────────────────────────────────────────────────────────
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Initialise DB tables and load models at startup."""
+    try:
+        init_db()
+        print("[startup] Database initialised.")
+    except Exception as e:
+        print(f"[startup] DB init failed (non-fatal): {e}")
+    try:
+        registry.load()
+        print("[startup] Models loaded successfully.")
+    except Exception as e:
+        print(f"[startup] Models not loaded yet: {e}")
+    yield
+
+
 app = FastAPI(
     title="HAR Router API",
-    description="Activity Recognition and Intelligent Routing System",
-    version="1.0.0",
+    description="Human Activity Recognition – Intelligent Routing System",
+    version="2.0.0",
+    lifespan=lifespan,
 )
 
+# ── CORS middleware (MUST be added before routers) ───────────────────────────
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],        # allow all origins (dev mode)
+    allow_credentials=True,
+    allow_methods=["*"],        # allows OPTIONS, POST, GET, etc.
+    allow_headers=["*"],
+)
 
-# ── Request / Response schemas ────────────────────────────────────────────────
-class PredictRequest(BaseModel):
-    features: List[float] = Field(
-        ...,
-        min_length=561,
-        max_length=561,
-        description="List of exactly 561 sensor feature values",
-    )
+app.include_router(upload_router)
+app.include_router(train_router)
+app.include_router(predict_router)
+app.include_router(logs_router)
+app.include_router(analytics_router)
+app.include_router(feedback_router)
+app.include_router(collect_router)
+app.include_router(registry_router)
+app.include_router(auth_router)
 
 
-class PredictResponse(BaseModel):
-    predicted_activity: str
-    cluster: int
-    probabilities: dict
-
-
-# ── Endpoints ─────────────────────────────────────────────────────────────────
-@app.get("/")
+@app.get("/", tags=["Health"])
 def root():
-    """Health check – confirms the API is running."""
-    return {"status": "ok", "message": "HAR Router API is running."}
-
-
-@app.post("/predict", response_model=PredictResponse)
-def predict(request: PredictRequest):
-    """
-    Predict the activity for a single sensor reading.
-
-    - Accepts a JSON body with a 'features' list of 561 float values.
-    - Returns the predicted activity label, cluster ID, and class probabilities.
-    """
-    # Validate feature count (pydantic handles this, but explicit check is clearer)
-    if len(request.features) != 561:
-        raise HTTPException(
-            status_code=422,
-            detail=f"Expected 561 features, got {len(request.features)}.",
-        )
-
-    try:
-        result = predict_activity(request.features)
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Prediction failed: {str(e)}")
-
-    return result
+    return {
+        "status": "success",
+        "data": {
+            "message": "HAR Router API is running.",
+            "models_ready": registry.ready,
+        }
+    }
