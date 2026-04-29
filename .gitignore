@@ -29,6 +29,11 @@ har_dataset.csv
 har_raw.csv
 *.csv
 
+# ── Trained ML models (large .pkl files — train after deployment) ─────────────
+# Keep the models/ directory structure but ignore the actual .pkl files
+models/**/*.pkl
+models/*.pkl
+
 # ── Runtime logs & metrics ────────────────────────────────────────────────────
 logs/
 metrics/

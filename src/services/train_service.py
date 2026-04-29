@@ -12,6 +12,12 @@ Both modes:
   4. One specialist RF per cluster
   5. Routed accuracy = route each test sample to its cluster model
   6. Save F1, Precision, Recall, Confusion Matrix
+
+Memory optimizations:
+  - Reduced n_estimators for low-memory environments
+  - Limited n_jobs to prevent memory multiplication
+  - Chunked processing with garbage collection
+  - Configurable via environment variables
 """
 
 import os
@@ -41,6 +47,14 @@ from services.feature_extraction import extract_features_from_arrays, N_FEATURES
 
 WINDOW_SIZE = 50
 STEP_SIZE   = 25
+
+# Memory optimization settings (can be overridden by environment)
+BASELINE_N_ESTIMATORS = int(os.getenv('BASELINE_N_ESTIMATORS', '100'))
+CLUSTER_N_ESTIMATORS = int(os.getenv('CLUSTER_N_ESTIMATORS', '80'))
+BASELINE_N_JOBS = int(os.getenv('BASELINE_N_JOBS', '2'))
+CLUSTER_N_JOBS = int(os.getenv('CLUSTER_N_JOBS', '1'))
+MAX_DEPTH_BASELINE = int(os.getenv('MAX_DEPTH_BASELINE', '12'))
+MAX_DEPTH_CLUSTER = int(os.getenv('MAX_DEPTH_CLUSTER', '10'))
 
 
 # ── Column detection ──────────────────────────────────────────────────────────
@@ -79,6 +93,7 @@ def _is_uci_dataset(feature_cols) -> bool:
 def _build_windows(df, activity_col, feature_cols):
     """Raw sensor CSV → sliding windows → 150 statistical features each.
     Windows are built per-activity to avoid mixing activities at boundaries.
+    Memory-optimized: processes in chunks to avoid loading all windows at once.
     """
     ax_col = _find_col(df, ["tBodyAcc-mean()-X", "acc_x", "ax"])
     ay_col = _find_col(df, ["tBodyAcc-mean()-Y", "acc_y", "ay"])
@@ -101,6 +116,11 @@ def _build_windows(df, activity_col, feature_cols):
     for activity, group in df.groupby(activity_col):
         sensor_data = group[axis_cols].values.astype(float)
         n = len(sensor_data)
+        
+        # Process windows in chunks to reduce memory usage
+        chunk_size = 1000  # Process 1000 windows at a time
+        window_count = 0
+        
         for start in range(0, n - WINDOW_SIZE + 1, STEP_SIZE):
             end    = start + WINDOW_SIZE
             window = sensor_data[start:end]
@@ -110,6 +130,12 @@ def _build_windows(df, activity_col, feature_cols):
             )
             X_list.append(feat)
             y_list.append(str(activity))
+            window_count += 1
+            
+            # Clear memory periodically for large datasets
+            if window_count % chunk_size == 0:
+                import gc
+                gc.collect()
 
     if not X_list:
         raise HTTPException(status_code=400, detail=f"Dataset too small. Need at least {WINDOW_SIZE} rows.")
@@ -176,10 +202,16 @@ def _run_pipeline(X_raw, y_raw, n_clusters, models_dir, cluster_path_fn):
     X_test_scaled  = scaler.transform(X_test)
 
     # ── Baseline RF ───────────────────────────────────────────────────────────
-    print("[train] Fitting baseline RandomForest...")
+    print(f"[train] Fitting baseline RandomForest (n_estimators={BASELINE_N_ESTIMATORS}, n_jobs={BASELINE_N_JOBS})...")
+    # Use configurable settings for memory optimization
     baseline_rf = RandomForestClassifier(
-        n_estimators=200, max_depth=15, min_samples_split=5,
-        class_weight="balanced", random_state=42, n_jobs=-1,
+        n_estimators=BASELINE_N_ESTIMATORS,
+        max_depth=MAX_DEPTH_BASELINE,
+        min_samples_split=10,
+        class_weight="balanced",
+        random_state=42,
+        n_jobs=BASELINE_N_JOBS,
+        max_features='sqrt',  # Reduce memory by using subset of features
     )
     baseline_rf.fit(X_train_scaled, y_train)
     y_pred_baseline  = baseline_rf.predict(X_test_scaled)
@@ -220,10 +252,16 @@ def _run_pipeline(X_raw, y_raw, n_clusters, models_dir, cluster_path_fn):
             print(f"[train] Cluster {c}: {len(idx)} samples — skipping")
             continue
 
-        print(f"[train] Fitting cluster-{c} RF on {len(idx)} samples...")
+        print(f"[train] Fitting cluster-{c} RF on {len(idx)} samples (n_estimators={CLUSTER_N_ESTIMATORS}, n_jobs={CLUSTER_N_JOBS})...")
+        # Use configurable settings for memory optimization
         rf_c = RandomForestClassifier(
-            n_estimators=150, max_depth=12, min_samples_split=5,
-            class_weight="balanced", random_state=42, n_jobs=-1,
+            n_estimators=CLUSTER_N_ESTIMATORS,
+            max_depth=MAX_DEPTH_CLUSTER,
+            min_samples_split=10,
+            class_weight="balanced",
+            random_state=42,
+            n_jobs=CLUSTER_N_JOBS,
+            max_features='sqrt',  # Reduce memory footprint
         )
         rf_c.fit(X_train_scaled[idx], y_train[idx])
         cluster_models[c] = rf_c

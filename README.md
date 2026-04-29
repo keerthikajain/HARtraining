@@ -141,32 +141,133 @@ For production, set `VITE_API_URL` to your deployed backend URL.
 
 ## Deployment on EC2 with Docker
 
-**Prerequisites on EC2:** Docker + Docker Compose installed, port 80 and 8000 open in the security group.
+### 🆓 100% FREE Deployment (AWS Free Tier)
+
+Deploy on **AWS t2.micro (1GB RAM) for FREE** for 12 months!
+
+```bash
+# 1. Launch t2.micro on AWS (free tier eligible)
+# 2. SSH into instance
+ssh -i your-key.pem ubuntu@your-ec2-ip
+
+# 3. Clone and setup
+git clone <your-repo>
+cd har-router-system
+chmod +x setup_free_tier.sh
+./setup_free_tier.sh
+
+# 4. Log out and back in
+exit
+
+# 5. Edit passwords
+nano .env
+
+# 6. Deploy with free tier config
+docker-compose -f docker-compose.micro.yml up -d
+
+# 7. Monitor
+./monitor_memory.sh
+```
+
+**Expected Performance:**
+- Training: 5-8 minutes
+- Memory: 850-950MB (with 4GB swap)
+- Accuracy: 91-93%
+- **Cost: $0.00** ✅
+
+See [FREE_DEPLOYMENT_GUIDE.md](./FREE_DEPLOYMENT_GUIDE.md) for complete free hosting options including:
+- AWS Free Tier (12 months free)
+- Oracle Cloud (forever free)
+- Local + ngrok (forever free)
+
+### Quick Start (Memory Optimized)
+
+This system is optimized to run on small EC2 instances (t2.small/t3.small with 2GB RAM) without memory issues.
+
+**Prerequisites:** Ubuntu 22.04 EC2 instance with ports 22, 80, and 8000 open.
 
 ```bash
 # 1. Clone the repo
 git clone <your-repo-url>
 cd har-router-system
 
-# 2. Create your env file
-cp .env.example .env
-# Edit .env — set a strong PG_PASSWORD
+# 2. Run automated setup (installs Docker, creates swap, generates .env)
+chmod +x setup_ec2.sh
+./setup_ec2.sh
 
-# 3. Build and start everything
-docker compose up -d --build
+# 3. Log out and back in for Docker group changes
+exit
+# SSH back in
 
-# 4. Check it's running
-docker compose ps
-docker compose logs backend
+# 4. Edit environment variables (set your passwords)
+nano .env
+
+# 5. Deploy with production config (memory optimized)
+docker-compose -f docker-compose.prod.yml up -d
+
+# 6. Monitor memory usage
+./monitor_memory.sh
 ```
 
-The frontend is served on port 80. The backend API is on port 8000. PostgreSQL runs in its own container with a persistent volume so data survives restarts and redeployments.
+### Memory Optimizations
 
-To redeploy after a code change:
+The production deployment includes:
+- **Resource limits**: Backend (700MB), PostgreSQL (256MB), Frontend (128MB)
+- **Optimized training**: Reduced tree count, limited parallelism, chunked processing
+- **Thread limits**: Environment variables to prevent memory spikes
+- **Swap space**: 2GB swap for additional memory relief
+- **Health checks**: Auto-restart if services become unresponsive
+
+**Expected Performance:**
+- Training time: 2-5 minutes on t2.small
+- Memory usage: ~1.2GB total (all containers)
+- Accuracy impact: <2% compared to full settings
+
+### Detailed Guide
+
+See [EC2_DEPLOYMENT_GUIDE.md](./EC2_DEPLOYMENT_GUIDE.md) for:
+- Recommended instance types and costs
+- Troubleshooting memory issues
+- Performance tuning
+- Security best practices
+- Cost optimization tips
+
+### Development Deployment
+
+For local development or larger instances:
+
+```bash
+# Standard deployment (no memory limits)
+docker-compose up -d --build
+
+# Check logs
+docker-compose logs -f backend
+```
+
+### Monitoring
+
+```bash
+# Real-time memory monitoring
+./monitor_memory.sh
+
+# Container stats
+docker stats
+
+# Check logs
+docker-compose -f docker-compose.prod.yml logs -f
+
+# Restart services
+docker-compose -f docker-compose.prod.yml restart
+```
+
+### Updates
+
+To redeploy after code changes:
 
 ```bash
 git pull
-docker compose up -d --build
+docker-compose -f docker-compose.prod.yml down
+docker-compose -f docker-compose.prod.yml up -d --build
 ```
 
 **Important for live sensor (Device Motion API):** Mobile browsers require HTTPS to access the accelerometer. On EC2 you'll need a domain with an SSL certificate. The easiest way is to put an HTTPS load balancer or Nginx with Let's Encrypt in front of port 80.

@@ -1,0 +1,45 @@
+# Never include these in Docker build context — they are large and not needed
+
+# Large CSV datasets — uploaded by user at runtime via /upload endpoint
+data/
+*.csv
+
+# Trained model files — generated at runtime via /train endpoint
+# Stored in Docker named volumes, not in the image
+models/**/*.pkl
+models/*.pkl
+
+# Python cache
+__pycache__/
+*.py[cod]
+*.pyo
+.mypy_cache/
+.pytest_cache/
+
+# Frontend build artifacts and dependencies
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# Git history
+.git/
+.gitignore
+
+# Logs and metrics — runtime generated
+logs/
+metrics/
+
+# Environment files
+.env
+.env.*
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Jupyter checkpoints
+.ipynb_checkpoints/
+HAR_Activity_Recognition.ipynb
+
+# Docs and images
+docs/

@@ -93,12 +93,17 @@ def init_db():
                 );
             """)
 
-            # Seed default admin user
+            # Seed default admin user — always upsert so password stays in sync
+            # Credentials can be overridden via ADMIN_EMAIL / ADMIN_PASSWORD env vars
+            admin_email    = os.getenv("ADMIN_EMAIL",    "admin@gmail.com")
+            admin_password = os.getenv("ADMIN_PASSWORD", "Har@2024")
             cur.execute("""
                 INSERT INTO users (email, password_hash)
                 VALUES (%s, %s)
-                ON CONFLICT (email) DO NOTHING;
-            """, ('admin@gmail.com', _hash_password('Har@2024')))
+                ON CONFLICT (email) DO UPDATE
+                    SET password_hash = EXCLUDED.password_hash;
+            """, (admin_email, _hash_password(admin_password)))
+            print(f"[db] Admin user seeded: {admin_email}")
 
         conn.commit()
     print("[db] Tables initialised.")

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip,
-  ResponsiveContainer, LineChart, Line, Cell, PieChart, Pie, Legend
+  ResponsiveContainer, LineChart, Line, Cell, PieChart, Pie
 } from 'recharts'
 import { getSummary, getAccuracy, getAnalyticsLogs, getClusters } from '../services/ApiService'
 
@@ -40,13 +40,7 @@ export default function Analytics() {
       fill:  CLUSTER_COLORS[i % CLUSTER_COLORS.length],
     }))
 
-  const clusterRoutingData = clusters
-    .filter(c => c.routing_count > 0)
-    .map((c, i) => ({
-      name:  `C${c.cluster_id}`,
-      value: c.routing_count,
-      fill:  CLUSTER_COLORS[i % CLUSTER_COLORS.length],
-    }))
+  // clusterRoutingData kept for future use
 
   const lineData = logs.map((l, i) => ({
     name:       `#${logs.length - i}`,
@@ -83,7 +77,7 @@ export default function Analytics() {
               ? `Trained with ${accuracy.n_clusters} clusters, ${accuracy.n_cluster_models} specialist models`
               : 'Train a model to see comparison'}
           </p>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+          <div className="grid grid-cols-2 gap-3 mb-4">
             <MetricBadge label="Baseline Acc"  value={`${(accuracy.baseline_accuracy * 100).toFixed(1)}%`}  color="bg-amber-50 border-amber-200 text-amber-800" />
             <MetricBadge label="Routed Acc"    value={`${(accuracy.routed_accuracy * 100).toFixed(1)}%`}    color="bg-blue-50 border-blue-200 text-blue-800" />
             <MetricBadge label="Uplift"        value={`${accuracy.accuracy_uplift >= 0 ? '+' : ''}${(accuracy.accuracy_uplift * 100).toFixed(1)}%`} color="bg-green-50 border-green-200 text-green-800" />
@@ -182,14 +176,66 @@ export default function Analytics() {
           <div className="bg-white rounded-2xl border border-gray-200 p-5 shadow-sm overflow-hidden">
             <p className="font-bold text-gray-900 mb-1">Training Cluster Distribution</p>
             <p className="text-xs text-gray-500 mb-4">How training windows were split across k-means clusters</p>
-            <ResponsiveContainer width="100%" height={220}>
-              <PieChart>
-                <Pie data={clusterPieData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={80} label={({ name, percent }) => `${name} ${(percent*100).toFixed(0)}%`} labelLine={false}>
-                  {clusterPieData.map((e, i) => <Cell key={i} fill={e.fill} />)}
-                </Pie>
-                <Tooltip />
-              </PieChart>
-            </ResponsiveContainer>
+
+            {/* Pie + Legend side by side */}
+            <div className="flex flex-col sm:flex-row items-center gap-4">
+
+              {/* Pie chart */}
+              <div className="flex-shrink-0 w-full sm:w-48">
+                <ResponsiveContainer width="100%" height={180}>
+                  <PieChart>
+                    <Pie
+                      data={clusterPieData}
+                      dataKey="value"
+                      nameKey="name"
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={45}
+                      outerRadius={80}
+                      paddingAngle={3}
+                    >
+                      {clusterPieData.map((e, i) => (
+                        <Cell key={i} fill={e.fill} stroke="white" strokeWidth={2} />
+                      ))}
+                    </Pie>
+                    <Tooltip
+                      formatter={(value, name) => [`${value} samples`, name]}
+                      contentStyle={{ borderRadius: '10px', fontSize: '12px', border: '1px solid #e5e7eb' }}
+                    />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+
+              {/* Custom legend */}
+              <div className="flex-1 w-full grid grid-cols-2 gap-2">
+                {(() => {
+                  const total = clusterPieData.reduce((s, c) => s + c.value, 0)
+                  return clusterPieData.map((c, i) => {
+                    const pct = total > 0 ? ((c.value / total) * 100).toFixed(1) : '0.0'
+                    return (
+                      <div
+                        key={i}
+                        className="flex items-center gap-2 px-3 py-2 rounded-xl border"
+                        style={{ borderColor: c.fill + '40', background: c.fill + '10' }}
+                      >
+                        {/* Color dot */}
+                        <span
+                          className="w-3 h-3 rounded-full flex-shrink-0"
+                          style={{ background: c.fill }}
+                        />
+                        <div className="min-w-0">
+                          <p className="text-xs font-bold text-gray-700 truncate">{c.name}</p>
+                          <p className="text-xs text-gray-500">
+                            <span className="font-semibold" style={{ color: c.fill }}>{pct}%</span>
+                            <span className="ml-1 text-gray-400">· {c.value}</span>
+                          </p>
+                        </div>
+                      </div>
+                    )
+                  })
+                })()}
+              </div>
+            </div>
           </div>
         )}
       </div>

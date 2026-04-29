@@ -38,7 +38,7 @@ def login(req: LoginRequest):
 
         if existing:
             # Email exists but password wrong
-            raise HTTPException(status_code=401, detail="Invalid credentials. Password does not meet the required criteria.")
+            raise HTTPException(status_code=401, detail="Incorrect password. Please try again.")
 
         # New user — create and sign in
         user = create_user(req.email, req.password)

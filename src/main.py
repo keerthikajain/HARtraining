@@ -69,3 +69,9 @@ def root():
             "models_ready": registry.ready,
         }
     }
+
+
+@app.get("/health", tags=["Health"])
+def health_check():
+    """Health check endpoint for Docker and load balancers."""
+    return {"status": "healthy", "models_ready": registry.ready}

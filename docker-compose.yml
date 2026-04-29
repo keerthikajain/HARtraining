@@ -16,6 +16,20 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+    # Optimize PostgreSQL for low memory
+    command: >
+      postgres
+      -c shared_buffers=128MB
+      -c effective_cache_size=256MB
+      -c maintenance_work_mem=64MB
+      -c work_mem=4MB
+      -c max_connections=20
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+        reservations:
+          memory: 128M
 
   backend:
     build:
@@ -26,17 +40,32 @@ services:
       db:
         condition: service_healthy
     environment:
-      PG_HOST:     db
-      PG_PORT:     5432
-      PG_DB:       ${PG_DB:-har_router}
-      PG_USER:     ${PG_USER:-postgres}
-      PG_PASSWORD: ${PG_PASSWORD:-changeme}
+      PG_HOST:         db
+      PG_PORT:         5432
+      PG_DB:           ${PG_DB:-har_router}
+      PG_USER:         ${PG_USER:-postgres}
+      PG_PASSWORD:     ${PG_PASSWORD:-changeme}
+      ADMIN_EMAIL:     ${ADMIN_EMAIL:-admin@gmail.com}
+      ADMIN_PASSWORD:  ${ADMIN_PASSWORD:-Har@2024}
+      # Memory optimization environment variables
+      OMP_NUM_THREADS: "2"           # Limit OpenMP threads
+      OPENBLAS_NUM_THREADS: "2"      # Limit OpenBLAS threads
+      MKL_NUM_THREADS: "2"           # Limit MKL threads
+      NUMEXPR_NUM_THREADS: "2"       # Limit NumExpr threads
     volumes:
       - models_data:/app/models
       - data_uploads:/app/data
       - metrics_data:/app/metrics
+      - logs_data:/app/logs
     ports:
       - "8000:8000"
+    # Memory limits for t2.micro/t2.small EC2 instances
+    deploy:
+      resources:
+        limits:
+          memory: 800M      # Limit to 800MB (safe for 1GB instance)
+        reservations:
+          memory: 400M      # Reserve 400MB minimum
 
   frontend:
     build:
@@ -49,9 +78,16 @@ services:
       - backend
     ports:
       - "80:80"
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+        reservations:
+          memory: 64M
 
 volumes:
   postgres_data:
   models_data:
   data_uploads:
   metrics_data:
+  logs_data:

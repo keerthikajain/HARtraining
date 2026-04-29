@@ -11,12 +11,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-# Copy source
+# Copy source only — data/ and models/ are mounted as Docker volumes
 COPY src/ ./src/
-COPY models/ ./models/
 
-# Create runtime directories
-RUN mkdir -p /app/data /app/logs /app/metrics
+# Create runtime directories (will be populated by volumes at runtime)
+RUN mkdir -p /app/data /app/logs /app/metrics /app/models/sensor /app/models/analytics
 
 WORKDIR /app/src
 

@@ -87,7 +87,7 @@ export default function Dashboard() {
       </div>
 
       {/* Accuracy stats */}
-      <div className="grid grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         {[
           { label: 'Baseline Accuracy', value: accuracy ? `${(accuracy.baseline_accuracy * 100).toFixed(1)}%` : '--', color: 'text-gray-900' },
           { label: 'Routed Accuracy',   value: accuracy ? `${(accuracy.routed_accuracy * 100).toFixed(1)}%`   : '--', color: 'text-green-600' },

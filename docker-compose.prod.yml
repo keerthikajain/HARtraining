@@ -1,0 +1,113 @@
+# Production Docker Compose for EC2 deployment
+# Optimized for t2.micro (1GB RAM) or t2.small (2GB RAM)
+# Usage: docker-compose -f docker-compose.prod.yml up -d
+
+version: "3.9"
+
+services:
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB:       ${PG_DB:-har_router}
+      POSTGRES_USER:     ${PG_USER:-postgres}
+      POSTGRES_PASSWORD: ${PG_PASSWORD:-changeme}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PG_USER:-postgres}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    # Optimized PostgreSQL settings for low memory
+    command: >
+      postgres
+      -c shared_buffers=128MB
+      -c effective_cache_size=256MB
+      -c maintenance_work_mem=64MB
+      -c work_mem=4MB
+      -c max_connections=20
+      -c random_page_cost=1.1
+      -c effective_io_concurrency=200
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+          cpus: '0.5'
+        reservations:
+          memory: 128M
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PG_HOST:         db
+      PG_PORT:         5432
+      PG_DB:           ${PG_DB:-har_router}
+      PG_USER:         ${PG_USER:-postgres}
+      PG_PASSWORD:     ${PG_PASSWORD:-changeme}
+      ADMIN_EMAIL:     ${ADMIN_EMAIL:-admin@gmail.com}
+      ADMIN_PASSWORD:  ${ADMIN_PASSWORD:-Har@2024}
+      # Memory optimization - limit thread usage
+      OMP_NUM_THREADS: "2"
+      OPENBLAS_NUM_THREADS: "2"
+      MKL_NUM_THREADS: "2"
+      NUMEXPR_NUM_THREADS: "2"
+      PYTHONUNBUFFERED: "1"
+      # Python memory optimization
+      MALLOC_TRIM_THRESHOLD_: "100000"
+      MALLOC_MMAP_THRESHOLD_: "100000"
+    volumes:
+      - models_data:/app/models
+      - data_uploads:/app/data
+      - metrics_data:/app/metrics
+      - logs_data:/app/logs
+    ports:
+      - "8000:8000"
+    # Memory limits optimized for t2.micro/small
+    deploy:
+      resources:
+        limits:
+          memory: 700M      # Leave room for OS and other services
+          cpus: '1.0'       # Limit CPU to prevent throttling
+        reservations:
+          memory: 400M
+    # Healthcheck to restart if service becomes unresponsive
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile.frontend
+      args:
+        VITE_API_URL: ""
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "80:80"
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+          cpus: '0.25'
+        reservations:
+          memory: 64M
+
+volumes:
+  postgres_data:
+  models_data:
+  data_uploads:
+  metrics_data:
+  logs_data:
